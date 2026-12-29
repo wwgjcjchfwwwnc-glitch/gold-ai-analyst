@@ -4,7 +4,7 @@ import json
 import urllib.parse
 import requests
 
-GEMINI_KEY = os.environ.get("GEMINI_KEY", "").strip()
+OPENROUTER_KEY = os.environ.get("OPENROUTER_KEY", "").strip()
 TELEGRAM_TOKEN = os.environ.get("TG_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 
@@ -70,23 +70,24 @@ def ask_ai_analyst(gold, dxy, tnx, news):
   "reason": "شرح مختصر ومقنع باللغة العربية لسبب القرار بناءً على السيولة والأخبار"
 }}
 """
-    p1 = "https" + "://generativelanguage." + "googleapis." + "com"
-    p2 = "/v1beta/models/gemini-2.5-flash:generateContent"
-    url = p1 + p2
+    p1 = "https" + "://openrouter." + "ai/api/v1/chat/completions"
     headers = {
-        "Content-Type": "application/json",
-        "x-goog-api-key": GEMINI_KEY
+        "Authorization": f"Bearer {OPENROUTER_KEY}",
+        "Content-Type": "application/json"
     }
     payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json"}
+        "model": "meta-llama/llama-3.3-70b-instruct:free",
+        "messages": [{"role": "user", "content": prompt}]
     }
-    response = requests.post(url, headers=headers, json=payload, timeout=30)
-    res = response.json()
-    if "candidates" not in res:
-        print("استجابة Gemini:", json.dumps(res, ensure_ascii=False))
-        return {"decision": "WAIT", "reason": "لم يكتمل التحليل من الواجهة"}
-    text_reply = res["candidates"][0]["content"]["parts"][0]["text"]
+    res = requests.post(p1, headers=headers, json=payload, timeout=30).json()
+    if "choices" not in res:
+        print("استجابة OpenRouter:", json.dumps(res, ensure_ascii=False))
+        return {"decision": "WAIT", "reason": "تعذر التحليل من الواجهة"}
+    text_reply = res["choices"][0]["message"]["content"].strip()
+    if "```json" in text_reply:
+        text_reply = text_reply.split("```json")[1].split("```")[0].strip()
+    elif "```" in text_reply:
+        text_reply = text_reply.split("```")[1].split("```")[0].strip()
     return json.loads(text_reply)
 
 def send_ai_report(analysis, gold_bars):
