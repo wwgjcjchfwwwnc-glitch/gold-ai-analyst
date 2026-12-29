@@ -4,9 +4,9 @@ import json
 import urllib.parse
 import requests
 
-GEMINI_KEY = os.environ.get("GEMINI_KEY")
-TELEGRAM_TOKEN = os.environ.get("TG_TOKEN")
-TELEGRAM_CHAT_ID = os.environ.get("TG_CHAT_ID")
+GEMINI_KEY = os.environ.get("GEMINI_KEY", "").strip()
+TELEGRAM_TOKEN = os.environ.get("TG_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("TG_CHAT_ID", "").strip()
 
 def get_market_snapshot():
     def fetch(sym):
@@ -35,7 +35,6 @@ def get_market_snapshot():
     dxy = fetch("DX-Y.NYB")[-5:]
     tnx = fetch("%5ETNX")[-5:]
 
-    # جلب أهم عناوين الأخبار الاقتصادية للأسبوع
     news_list = []
     try:
         n_url = "https" + "://nfs.faireconomy." + "media/ff_calendar_thisweek.json"
@@ -72,13 +71,21 @@ def ask_ai_analyst(gold, dxy, tnx, news):
 }}
 """
     p1 = "https" + "://generativelanguage." + "googleapis." + "com"
-    p2 = f"/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_KEY}"
+    p2 = "/v1beta/models/gemini-2.5-flash:generateContent"
     url = p1 + p2
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_KEY
+    }
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"}
     }
-    res = requests.post(url, json=payload, timeout=25).json()
+    response = requests.post(url, headers=headers, json=payload, timeout=30)
+    res = response.json()
+    if "candidates" not in res:
+        print("استجابة Gemini:", json.dumps(res, ensure_ascii=False))
+        return {"decision": "WAIT", "reason": "لم يكتمل التحليل من الواجهة"}
     text_reply = res["candidates"][0]["content"]["parts"][0]["text"]
     return json.loads(text_reply)
 
@@ -87,7 +94,7 @@ def send_ai_report(analysis, gold_bars):
         print(f"قرار الذكاء الاصطناعي: انتظار (WAIT) - السبب: {analysis.get('reason')}")
         return
 
-    tg_base = "https" + "://api." + "telegram." + "org/bot" + str(TELEGRAM_TOKEN)
+    tg_base = "https" + "://api." + "telegram." + "org/bot" + TELEGRAM_TOKEN
     labels = [b['t'] for b in gold_bars[-15:]]
     closes = [b['c'] for b in gold_bars[-15:]]
     entry_line = [analysis['entry'] for _ in range(15)]
