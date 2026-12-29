@@ -85,17 +85,26 @@ def ask_ai_analyst(gold, dxy, tnx, news):
         return {"decision": "WAIT", "reason": "تعذر التحليل من الواجهة"}
     text_reply = res["choices"][0]["message"]["content"].strip()
     if "```json" in text_reply:
-        text_reply = text_reply.split("```json")[1].split("```")[0].strip()
+        text_reply = text_reply.split("```json")[1].split("```").strip()
     elif "```" in text_reply:
-        text_reply = text_reply.split("```")[1].split("```")[0].strip()
+        text_reply = text_reply.split("```").split("```")[0].strip()
     return json.loads(text_reply)
 
 def send_ai_report(analysis, gold_bars):
+    tg_base = "https" + "://api." + "telegram." + "org/bot" + TELEGRAM_TOKEN
+    
+    # إرسال تقرير حالة نصي حتى لو كان القرار انتظار (WAIT)
     if analysis.get("decision") not in ["BUY", "SELL"]:
-        print(f"قرار الذكاء الاصطناعي: انتظار (WAIT) - السبب: {analysis.get('reason')}")
+        wait_msg = (
+            f"⏳ *تحديث المحلل الذكي للذهب (وضع المراقبة)*\n\n"
+            f"• *القرار الحالي:* انتظار (WAIT) 🟡\n"
+            f"• *السعر الحالي:* {gold_bars[-1]['c']}\n"
+            f"• *سبب الانتظار:* {analysis.get('reason')}"
+        )
+        requests.post(tg_base + "/sendMessage", data={"chat_id": TELEGRAM_CHAT_ID, "text": wait_msg, "parse_mode": "Markdown"}, timeout=15)
+        print("تم إرسال تقرير الانتظار إلى تيليجرام.")
         return
 
-    tg_base = "https" + "://api." + "telegram." + "org/bot" + TELEGRAM_TOKEN
     labels = [b['t'] for b in gold_bars[-15:]]
     closes = [b['c'] for b in gold_bars[-15:]]
     entry_line = [analysis['entry'] for _ in range(15)]
