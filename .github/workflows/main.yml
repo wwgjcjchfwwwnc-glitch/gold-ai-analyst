@@ -8,10 +8,6 @@ on:
 jobs:
   ai_analysis:
     runs-on: ubuntu-latest
-    env:
-      GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-      TG_TOKEN: ${{ secrets.TG_TOKEN }}
-      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -25,4 +21,8 @@ jobs:
         run: pip install requests
 
       - name: Run AI Analyst
+        env:
+          OPENROUTER_KEY: ${{ secrets.OPENROUTER_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: python ai_gold.py
