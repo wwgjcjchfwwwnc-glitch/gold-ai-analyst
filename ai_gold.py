@@ -76,7 +76,7 @@ def ask_ai_analyst(gold, dxy, tnx, news):
         "Content-Type": "application/json"
     }
     payload = {
-        "model": "meta-llama/llama-3.3-70b-instruct:free",
+        "model": "openrouter/free",
         "messages": [{"role": "user", "content": prompt}]
     }
     res = requests.post(p1, headers=headers, json=payload, timeout=30).json()
