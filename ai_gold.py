@@ -12,24 +12,35 @@ def get_market_snapshot():
     def fetch(sym):
         p1 = "https" + "://"
         p2 = "query1." + "finance." + "yahoo." + "com"
-        p3 = "/v8/finance/chart/" + sym + "?interval=15m&range=2d"
+        p3 = "/v8/finance/chart/" + sym + "?interval=15m&range=5d"
         url = p1 + p2 + p3
-        res = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15).json()
-        r = res["chart"]["result"][0]
-        ts = r["timestamp"]
-        q = r["indicators"]["quote"][0]
-        bars = []
-        for i in range(len(ts)):
-            if q["open"][i] is not None and q["close"][i] is not None:
-                bars.append({
-                    "t": time.strftime('%H:%M', time.gmtime(ts[i])),
-                    "o": round(q["open"][i], 2),
-                    "h": round(q["high"][i], 2),
-                    "l": round(q["low"][i], 2),
-                    "c": round(q["close"][i], 2),
-                    "v": q["volume"][i] or 0
-                })
-        return bars
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        }
+        try:
+            res = requests.get(url, headers=headers, timeout=15).json()
+            result = res.get("chart", {}).get("result")
+            if not result or "timestamp" not in result[0]:
+                print(f"تحذير: لم ترجع بيانات صالحة للرمز {sym}")
+                return []
+            r = result[0]
+            ts = r["timestamp"]
+            q = r["indicators"]["quote"][0]
+            bars = []
+            for i in range(len(ts)):
+                if q["open"][i] is not None and q["close"][i] is not None:
+                    bars.append({
+                        "t": time.strftime('%H:%M', time.gmtime(ts[i])),
+                        "o": round(q["open"][i], 2),
+                        "h": round(q["high"][i], 2),
+                        "l": round(q["low"][i], 2),
+                        "c": round(q["close"][i], 2),
+                        "v": q["volume"][i] or 0
+                    })
+            return bars
+        except Exception as e:
+            print(f"خطأ في جلب {sym}: {e}")
+            return []
 
     gold = fetch("GC=F")[-20:]
     dxy = fetch("DX-Y.NYB")[-5:]
@@ -79,21 +90,24 @@ def ask_ai_analyst(gold, dxy, tnx, news):
         "model": "openrouter/free",
         "messages": [{"role": "user", "content": prompt}]
     }
-    res = requests.post(p1, headers=headers, json=payload, timeout=30).json()
-    if "choices" not in res:
-        print("استجابة OpenRouter:", json.dumps(res, ensure_ascii=False))
-        return {"decision": "WAIT", "reason": "تعذر التحليل من الواجهة"}
-    text_reply = res["choices"][0]["message"]["content"].strip()
-    if "```json" in text_reply:
-        text_reply = text_reply.split("```json")[1].split("```").strip()
-    elif "```" in text_reply:
-        text_reply = text_reply.split("```").split("```")[0].strip()
-    return json.loads(text_reply)
+    try:
+        res = requests.post(p1, headers=headers, json=payload, timeout=30).json()
+        if "choices" not in res:
+            print("استجابة OpenRouter:", json.dumps(res, ensure_ascii=False))
+            return {"decision": "WAIT", "reason": "تعذر التحليل من الواجهة"}
+        text_reply = res["choices"][0]["message"]["content"].strip()
+        if "```json" in text_reply:
+            text_reply = text_reply.split("```json")[1].split("```")[0].strip()
+        elif "```" in text_reply:
+            text_reply = text_reply.split("```")[1].split("```")[0].strip()
+        return json.loads(text_reply)
+    except Exception as e:
+        print("خطأ في قراءة رد الذكاء الاصطناعي:", e)
+        return {"decision": "WAIT", "reason": "تعذر قراءة صيغة الرد"}
 
 def send_ai_report(analysis, gold_bars):
     tg_base = "https" + "://api." + "telegram." + "org/bot" + TELEGRAM_TOKEN
     
-    # إرسال تقرير حالة نصي حتى لو كان القرار انتظار (WAIT)
     if analysis.get("decision") not in ["BUY", "SELL"]:
         wait_msg = (
             f"⏳ *تحديث المحلل الذكي للذهب (وضع المراقبة)*\n\n"
@@ -137,5 +151,8 @@ def send_ai_report(analysis, gold_bars):
     print("تم إرسال توصية الذكاء الاصطناعي بنجاح.")
 
 gold, dxy, tnx, news = get_market_snapshot()
-analysis = ask_ai_analyst(gold, dxy, tnx, news)
-send_ai_report(analysis, gold)
+if not gold or len(gold) < 15:
+    print("السوق مغلق حالياً أو لم تتوفر شموع كافية للذهب. سيتم المحاولة في الدورة القادمة دون خطأ.")
+else:
+    analysis = ask_ai_analyst(gold, dxy, tnx, news)
+    send_ai_report(analysis, gold)
